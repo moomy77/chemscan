@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>สมัครสมาชิก · ChemScan</title>
+<!--
+  ChemScan — signup page
+  ============================================================================
+  Creates an account that login.html can then check against. Same caveat as
+  login.html: there is no server here. "Creating an account" means writing
+  a {username, password} pair into THIS browser's localStorage under the
+  key "chemscan-users" — nothing is sent anywhere, nothing is shared across
+  devices or browsers, and anyone with DevTools can read every password
+  back out in plain text. This is enough to make "sign up, then log in
+  with what you just created" actually work end-to-end for a demo, but
+  it is NOT a real user database. A real one needs a server (or a hosted
+  service like Firebase Auth) — see login.html's header comment for the
+  same point made about the login side of this.
+  ============================================================================
+-->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#f2b705">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body {
+    margin: 0;
+    padding: 24px 12px;
+    min-height: 100vh;
+    background: #10151b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+</style>
+</head>
+<body>
+
+<!-- Reuses the same .chemscan-root + .cs-login-* classes as login.html so
+     the two pages look like one consistent flow — see style.css section 9. -->
+<div class="chemscan-root cs-login-wrap" id="csRegisterRoot">
+
+  <svg class="cs-login-icon" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="256" cy="256" rx="190" ry="70" fill="none" stroke="#2f9e6e" stroke-width="16" transform="rotate(30 256 256)"/>
+    <ellipse cx="256" cy="256" rx="190" ry="70" fill="none" stroke="#2f9e6e" stroke-width="16" transform="rotate(-30 256 256)"/>
+    <ellipse cx="256" cy="256" rx="190" ry="70" fill="none" stroke="#2f9e6e" stroke-width="16" transform="rotate(90 256 256)"/>
+    <circle cx="256" cy="256" r="54" fill="#f2b705"/>
+  </svg>
+
+  <h1 class="cs-login-title">สมัครสมาชิก</h1>
+  <p class="cs-login-sub">สร้างบัญชีใหม่เพื่อเข้าใช้งาน ChemScan</p>
+
+  <form id="csRegisterForm" autocomplete="off">
+    <div class="cs-login-field">
+      <label class="cs-login-label" for="csRegUser">ชื่อผู้ใช้</label>
+      <input class="cs-login-input" type="text" id="csRegUser" name="username" placeholder="username" autocomplete="username">
+    </div>
+    <div class="cs-login-field">
+      <label class="cs-login-label" for="csRegPass">รหัสผ่าน</label>
+      <input class="cs-login-input" type="password" id="csRegPass" name="password" placeholder="อย่างน้อย 4 ตัวอักษร" autocomplete="new-password">
+    </div>
+    <div class="cs-login-field">
+      <label class="cs-login-label" for="csRegPass2">ยืนยันรหัสผ่าน</label>
+      <input class="cs-login-input" type="password" id="csRegPass2" name="password2" placeholder="พิมพ์รหัสผ่านอีกครั้ง" autocomplete="new-password">
+    </div>
+
+    <div class="cs-login-error" id="csRegError"></div>
+
+    <button class="cs-login-btn" type="submit">สมัครสมาชิก</button>
+  </form>
+
+  <p class="cs-login-switch">มีบัญชีอยู่แล้ว? <a class="cs-login-link" href="login.html">เข้าสู่ระบบ</a></p>
+
+  <p class="cs-login-hint">บัญชีที่สร้างจะใช้ได้เฉพาะบนเบราว์เซอร์นี้เครื่องนี้เท่านั้น</p>
+</div>
+
+<script>
+(function(){
+  const DEMO_USERNAME = 'chemscan'; // must match login.html's built-in account — reserved so nobody can re-register it
+
+  const root = document.getElementById('csRegisterRoot');
+  const form = document.getElementById('csRegisterForm');
+  const userInput = document.getElementById('csRegUser');
+  const passInput = document.getElementById('csRegPass');
+  const pass2Input = document.getElementById('csRegPass2');
+  const errorBox = document.getElementById('csRegError');
+
+  if (localStorage.getItem('chemscan-theme') === 'dark') root.classList.add('dark');
+
+  function getRegisteredUsers(){
+    try {
+      return JSON.parse(localStorage.getItem('chemscan-users') || '[]');
+    } catch(e){
+      return [];
+    }
+  }
+  function saveRegisteredUsers(list){
+    localStorage.setItem('chemscan-users', JSON.stringify(list));
+  }
+
+  function showError(msg){
+    errorBox.textContent = msg;
+    errorBox.classList.remove('show');
+    requestAnimationFrame(() => errorBox.classList.add('show'));
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const user = userInput.value.trim();
+    const pass = passInput.value;
+    const pass2 = pass2Input.value;
+
+    if (user.length < 3) {
+      showError('ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร');
+      return;
+    }
+    if (pass.length < 4) {
+      showError('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร');
+      return;
+    }
+    if (pass !== pass2) {
+      showError('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+      pass2Input.value = '';
+      pass2Input.focus();
+      return;
+    }
+
+    const registered = getRegisteredUsers();
+    const taken = user.toLowerCase() === DEMO_USERNAME
+      || registered.some(u => u.username.toLowerCase() === user.toLowerCase());
+    if (taken) {
+      showError('ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองชื่ออื่น');
+      userInput.focus();
+      return;
+    }
+
+    // Plain-text in localStorage — see this file's header comment for why
+    // that's fine for a demo gate and not fine for anything real.
+    registered.push({ username: user, password: pass });
+    saveRegisteredUsers(registered);
+
+    // Hand the new username to login.html so it can pre-fill the field —
+    // sessionStorage (not a URL param) so the username never sits visibly
+    // in the address bar or browser history.
+    sessionStorage.setItem('chemscan-just-registered', user);
+    location.href = 'login.html?registered=1';
+  });
+})();
+</script>
+</body>
+</html>

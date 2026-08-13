@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChemScan Demo</title>
+<!-- Auth guard for login.html's demo gate — runs synchronously (no defer/
+     async) as the very first thing in <head>, before any other resource
+     loads, so an unauthenticated visitor is bounced to login.html with
+     minimal flash of the app underneath. See login.html's header comment
+     for what this gate actually is (a demo/presentation gate, not real
+     security) and why. Uses sessionStorage, matching login.html — closing
+     the browser/tab requires logging in again next time. -->
+<script>
+  if (sessionStorage.getItem('chemscan-auth') !== 'true') {
+    location.replace('login.html');
+  }
+</script>
+<!-- PWA metadata — makes the app installable ("Add to Home Screen" on
+     mobile, or the install icon in a desktop browser's address bar).
+     manifest.json lists the icons/name/colors; theme-color tints the
+     mobile browser's UI chrome to match the app's amber accent;
+     apple-touch-icon is what iOS uses when someone adds the page to their
+     home screen (Safari ignores the manifest icons for that specific case). -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#f2b705">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<!-- All component styles live in style.css (see that file's header comment
+     for a section-by-section map). -->
+<link rel="stylesheet" href="style.css">
+<!-- TensorFlow.js + a pretrained MobileNet image classifier, loaded from
+     CDN with `defer` so they never block the widget's own script.js from
+     wiring up buttons/tabs. Everything runs 100% client-side in the
+     browser — no photo or classification result is ever sent to a server.
+     Only used lazily: classifyAndScan() in script.js calls mobilenet.load()
+     the FIRST time the real-camera button produces a photo, not on page
+     load. If these fail to load (offline, blocked CDN, ad-blocker), the
+     app degrades gracefully — see the try/catch around classifyAndScan(). -->
+<script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<!-- This inline block only centers the ChemScan card on the page — it's
+     page-layout, not component styling, which is why it's not in style.css. -->
+<style>
+  html, body {
+    margin: 0;
+    padding: 24px 12px;
+    min-height: 100vh;
+    background: #10151b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+</style>
+</head>
+<body>
+<!-- #csRoot is the single root element script.js queries everything from
+     (document.getElementById('csRoot') then .querySelectorAll(...) inside it). -->
+<div class="chemscan-root" id="csRoot">
+
+  <!-- ===================== HEADER ===================== -->
+  <!-- Eyebrow sits alongside the theme/language toggle buttons. Both
+       buttons' text/icons and the eyebrow/sub text are set by script.js on
+       load (and again whenever the user toggles) via T() — see applyLang()
+       and the theme-toggle wiring near the bottom of script.js. -->
+  <div class="cs-topbar">
+    <div class="cs-eyebrow" id="csEyebrow">Demo · เคมีจากภาพถ่าย</div>
+    <div class="cs-toolbar">
+      <button class="cs-iconbtn" id="csThemeBtn" aria-label="Toggle dark/light theme" title="Toggle dark/light theme">🌙</button>
+      <button class="cs-iconbtn" id="csLangBtn" aria-label="Switch language / สลับภาษา" title="Switch language / สลับภาษา">EN</button>
+      <!-- Clears the login.html session gate and sends the visitor back
+           there — see csLogoutBtn's click handler in script.js. -->
+      <button class="cs-iconbtn" id="csLogoutBtn" aria-label="Log out" title="Log out">🔓</button>
+    </div>
+  </div>
+  <h1 class="cs-title">ChemScan</h1>
+  <p class="cs-sub" id="csSub">ถ่ายรูปสิ่งรอบตัว แล้วดูโครงสร้างเคมีแบบเต็มที่ซ่อนอยู่ — แตะป้ายสูตร แตะอะตอมเพื่อดูว่าเป็นส่วนของหมู่ใด แล้วแตะต่อเพื่อดูตัวธาตุนั้นเจาะลึก</p>
+
+  <!-- ===================== OBJECT TABS =====================
+       Each button's data-object value must match:
+         - a key in OBJECTS (script.js)
+         - the data-object of one <svg class="cs-illust"> below
+       switchObject() in script.js reads data-object to know what to show. -->
+  <div class="cs-tabs" id="csTabs">
+    <button class="cs-tab active" data-object="leaf">🍃 ใบไม้</button>
+    <button class="cs-tab" data-object="paracetamol">💊 ยาพารา</button>
+    <button class="cs-tab" data-object="ice">🧊 น้ำแข็ง</button>
+    <button class="cs-tab" data-object="salt">🧂 เกลือ</button>
+    <button class="cs-tab" data-object="sugar">🍬 น้ำตาล</button>
+    <button class="cs-tab" data-object="vinegar">🍶 น้ำส้มสายชู</button>
+    <button class="cs-tab" data-object="bakingsoda">🥣 ผงฟู</button>
+    <button class="cs-tab" data-object="vitaminc">🍊 วิตามินซี</button>
+  </div>
+
+  <!-- ===================== SCANNER CARD ===================== -->
+  <div class="cs-scanner">
+    <div class="cs-viewfinder" id="csViewfinder">
+
+      <!-- Placeholder illustration for the "leaf" tab. Visible by default
+           (no inline display:none) since "leaf" is the starting tab. -->
+      <svg class="cs-illust" data-object="leaf" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <!-- Green gradient fill used by the leaf body path below. -->
+          <linearGradient id="leafGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#5fae5a"/>
+            <stop offset="100%" stop-color="#2f7d3c"/>
+          </linearGradient>
+        </defs>
+        <!-- Leaf outline (a teardrop/leaf-shaped closed path). -->
+        <path d="M150,32 C214,72 236,150 150,268 C64,150 86,72 150,32 Z" fill="url(#leafGrad)"/>
+        <!-- Central vein. -->
+        <path d="M150,40 L150,258" stroke="#1f5c2c" stroke-width="2.4" fill="none" opacity="0.7"/>
+        <!-- Three pairs of side veins, evenly spaced down the leaf. -->
+        <path d="M150,80 C130,92 112,100 96,104 M150,80 C170,92 188,100 204,104" stroke="#1f5c2c" stroke-width="1.4" fill="none" opacity="0.55"/>
+        <path d="M150,130 C126,144 104,152 84,156 M150,130 C174,144 196,152 216,156" stroke="#1f5c2c" stroke-width="1.4" fill="none" opacity="0.55"/>
+        <path d="M150,180 C130,192 114,198 100,202 M150,180 C170,192 186,198 200,202" stroke="#1f5c2c" stroke-width="1.4" fill="none" opacity="0.5"/>
+      </svg>
+
+      <!-- Placeholder illustration for "paracetamol" (a stylised pill).
+           Hidden by default via inline style; switchObject() flips these
+           display values when the tab changes. -->
+      <svg class="cs-illust" data-object="paracetamol" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" style="display:none;">
+        <!-- Soft drop-shadow ellipse under the pill. -->
+        <ellipse cx="150" cy="198" rx="94" ry="20" fill="#000" opacity="0.3"/>
+        <!-- Pill capsule body. -->
+        <rect x="56" y="106" width="188" height="92" rx="46" fill="#ffffff" stroke="#c7ccd1" stroke-width="2"/>
+        <!-- Center score line splitting the pill in half. -->
+        <line x1="150" y1="116" x2="150" y2="188" stroke="#b7bcc1" stroke-width="2"/>
+        <text x="150" y="158" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#9aa0a6" letter-spacing="2">PARA 500</text>
+      </svg>
+
+      <!-- Placeholder illustration for "ice" — an isometric cube built from
+           3 polygons (top / left-shade / right-shade faces) to fake 3D,
+           plus a white highlight streak. -->
+      <svg class="cs-illust" data-object="ice" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" style="display:none;">
+        <defs>
+          <linearGradient id="iceGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#bfe3f0"/>
+            <stop offset="100%" stop-color="#7fb8d6"/>
+          </linearGradient>
+        </defs>
+        <!-- Whole cube silhouette (gradient fill), then top face and right
+             face redrawn on top in lighter/darker flat colors to fake
+             3 distinct lit surfaces. -->
+        <polygon points="150,70 210,105 210,175 150,210 90,175 90,105" fill="url(#iceGrad)" opacity="0.85"/>
+        <polygon points="150,70 210,105 150,140 90,105" fill="#e3f4fb" opacity="0.9"/>
+        <polygon points="150,140 210,105 210,175 150,210" fill="#6fa8c9" opacity="0.75"/>
+        <!-- Faint vertical edge line down the cube's front-center. -->
+        <line x1="150" y1="140" x2="150" y2="210" stroke="#9fd0e6" stroke-width="1.4" opacity="0.6"/>
+        <!-- Diagonal highlight streak suggesting glossy ice. -->
+        <line x1="120" y1="90" x2="140" y2="120" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+      </svg>
+
+      <!-- Placeholder illustration for "salt" — same isometric-cube trick
+           as ice, but in grayscale to read as a crystalline mineral rather
+           than translucent ice. The 3 thin lines from center to each top
+           vertex hint at the crystal lattice / cube structure of NaCl. -->
+      <svg class="cs-illust" data-object="salt" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" style="display:none;">
+        <polygon points="150,70 210,105 210,175 150,210 90,175 90,105" fill="#e9ebee"/>
+        <polygon points="150,70 210,105 150,140 90,105" fill="#f7f8fa"/>
+        <polygon points="150,140 210,105 210,175 150,210" fill="#c7ccd1"/>
+        <line x1="150" y1="70" x2="150" y2="140" stroke="#b6bcc2" stroke-width="1" opacity="0.6"/>
+        <line x1="90" y1="105" x2="150" y2="140" stroke="#b6bcc2" stroke-width="1" opacity="0.6"/>
+        <line x1="210" y1="105" x2="150" y2="140" stroke="#b6bcc2" stroke-width="1" opacity="0.6"/>
+      </svg>
+
+      <!-- Placeholder illustration for "sugar" — several small rotated
+           rounded squares scattered around the center, reading as loose
+           granulated crystals (visually distinct from salt's single solid
+           cube, since real granulated sugar looks like many small grains). -->
+      <svg class="cs-illust" data-object="sugar" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" style="display:none;">
+        <g fill="#f3e6c8" stroke="#d8c48f" stroke-width="1">
+          <rect x="110" y="150" width="18" height="18" rx="3" transform="rotate(15 119 159)"/>
+          <rect x="140" y="130" width="16" height="16" rx="3" transform="rotate(-10 148 138)"/>
+          <rect x="165" y="155" width="20" height="20" rx="3" transform="rotate(25 175 165)"/>
+          <rect x="130" y="175" width="15" height="15" rx="3" transform="rotate(-20 137 182)"/>
+          <rect x="180" y="130" width="14" height="14" rx="3" transform="rotate(8 187 137)"/>
+          <rect x="95" y="120" width="13" height="13" rx="3" transform="rotate(-15 101 126)"/>
+        </g>
+      </svg>
+
+      <!-- Placeholder illustration for "vinegar" — a simple glass bottle
+           with a dark cap and an amber liquid fill in the lower portion. -->
+      <svg class="cs-illust" data-object="vinegar" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" style="display:none;">
+        <rect x="134" y="55" width="32" height="30" rx="3" fill="#3d3a35"/>
+        <path d="M128,85 L172,85 L182,130 L182,225 Q182,245 162,245 L138,245 Q118,245 118,225 L118,130 Z" fill="#eef3f6" stroke="#c7ccd1" stroke-width="2"/>
+        <path d="M120,170 L180,170 L180,225 Q180,243 162,243 L138,243 Q120,243 120,225 Z" fill="#b3812f" opacity="0.75"/>
+        <text x="150" y="205" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#4a3a1c" letter-spacing="1">VINEGAR</text>
+      </svg>
+
+      <!-- Placeholder illustration for "bakingsoda" — an open cardboard-box
+           shape (front face + top face for a simple 3D look) with a white
+           powder mound (stacked ellipses) sitting on top. -->
+      <svg class="cs-illust" data-object="bakingsoda" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" style="display:none;">
+        <path d="M90,140 L210,140 L200,220 L100,220 Z" fill="#dce6ef" stroke="#aab8c4" stroke-width="2"/>
+        <path d="M90,140 L120,110 L180,110 L210,140 Z" fill="#c3d2de" stroke="#aab8c4" stroke-width="2"/>
+        <ellipse cx="150" cy="140" rx="60" ry="16" fill="#f5f8fb"/>
+        <ellipse cx="150" cy="132" rx="46" ry="20" fill="#ffffff"/>
+      </svg>
+
+      <!-- Placeholder illustration for "vitaminc" — a citrus cross-section:
+           two concentric circles (peel + flesh) with segment lines radiating
+           from the center. -->
+      <svg class="cs-illust" data-object="vitaminc" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" style="display:none;">
+        <circle cx="150" cy="150" r="80" fill="#f5a83c" stroke="#d97f1f" stroke-width="4"/>
+        <circle cx="150" cy="150" r="66" fill="#ffcf7a"/>
+        <g stroke="#f5a83c" stroke-width="2" opacity="0.8">
+          <line x1="150" y1="150" x2="150" y2="84"/>
+          <line x1="150" y1="150" x2="207" y2="117"/>
+          <line x1="150" y1="150" x2="207" y2="183"/>
+          <line x1="150" y1="150" x2="150" y2="216"/>
+          <line x1="150" y1="150" x2="93" y2="183"/>
+          <line x1="150" y1="150" x2="93" y2="117"/>
+        </g>
+      </svg>
+
+      <!-- Shows a REAL photo when the user uses the camera button instead
+           of the simulated scan. Empty/hidden until script.js sets its src
+           and adds .show (see cameraInput's 'change' handler). -->
+      <img class="cs-captured-photo" id="csCapturedPhoto" alt="">
+
+      <!-- Decorative camera-viewfinder corner brackets (pure CSS, no JS
+           logic attached — see .cs-corner rules in style.css). -->
+      <div class="cs-corner tl"></div>
+      <div class="cs-corner tr"></div>
+      <div class="cs-corner bl"></div>
+      <div class="cs-corner br"></div>
+      <!-- The animated sweeping line shown while root has class "scanning". -->
+      <div class="cs-scanline"></div>
+
+      <!-- script.js's renderPins() fills this with one <button class="cs-pin">
+           per molecule found for the current object, once scanning finishes. -->
+      <div class="cs-pins" id="csPins"></div>
+    </div>
+
+    <!-- Two ways to trigger a scan: simulate it (always available, works
+         with no camera permission), or use the real device camera. Both
+         end up calling the same runScan() in script.js. -->
+    <div class="cs-scan-actions">
+      <button class="cs-scanbtn" id="csScanBtn">📷 สแกนใบไม้</button>
+      <button class="cs-camerabtn" id="csCameraBtn">📸 ถ่ายรูปจริง</button>
+    </div>
+    <!-- Hidden native file input; capture="environment" is what makes
+         mobile browsers open the rear camera directly instead of a file
+         picker. cameraBtn's click handler proxies a click to this input. -->
+    <input type="file" id="csCameraInput" accept="image/*" capture="environment" style="display:none;">
+    <div class="cs-hint" id="csHint">แตะปุ่มเพื่อจำลองการสแกนภาพถ่าย หรือถ่ายรูปจริงจากกล้อง</div>
+    <!-- Only shown once root has class "scanned" (see .cs-quizbtn in
+         style.css) — opens an auto-generated quiz built from whatever
+         molecules were found on the current tab (playQuiz() in script.js). -->
+    <button class="cs-quizbtn" id="csQuizBtn">🧠 ทำควิซทดสอบความเข้าใจ</button>
+  </div>
+
+  <!-- ===================== MOLECULE DETAIL PANEL =====================
+       Empty until showMolecule() (script.js) fills it in after a pin is
+       tapped. Hidden via CSS (display:none) until it gets the .show class. -->
+  <div class="cs-detail" id="csDetail"></div>
+
+  <!-- ===================== ATOM / BOND-CHAIN MODAL =====================
+       Dark backdrop + white sheet, hidden until an atom is tapped
+       (openFromMain() in script.js adds the .show class to the overlay).
+       #csAtomModal's content is entirely generated by playChain()/showStage(). -->
+  <div class="cs-modal-overlay" id="csAtomOverlay">
+    <div class="cs-modal" id="csAtomModal"></div>
+  </div>
+</div>
+
+<!-- Placed at the end of body (after #csRoot) since script.js calls
+     document.getElementById(...) immediately on load with no
+     DOMContentLoaded wrapper — the elements must already exist above it. -->
+<script src="script.js"></script>
+<!-- Registers sw.js so the app becomes installable and (mostly) works
+     offline after the first visit — see sw.js's own header comment for
+     exactly what it does and doesn't cache. Guarded by a feature check
+     since older browsers don't support the Service Worker API at all;
+     registration failures (e.g. serving over plain http instead of https,
+     which Service Workers require) are swallowed silently since this is a
+     progressive enhancement, not something the app depends on to function. -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>เข้าสู่ระบบ · ChemScan</title>
+<!--
+  ChemScan — login page
+  ============================================================================
+  IMPORTANT — read this before relying on this page for anything real:
+
+  This is a DEMO gate, not real authentication. The whole app is static
+  files hosted on GitHub Pages — there is no server anywhere to check a
+  password against, so the username/password below are checked by
+  JavaScript running in the visitor's own browser. Anyone can open this
+  page's source (or the browser DevTools) and read the credentials in
+  plain text, or just skip this page entirely and open index.html
+  directly. That's an inherent limit of a backend-less static site, not a
+  bug — a genuinely secure login needs a real server (or a hosted service
+  like Firebase Auth) to check credentials somewhere the visitor can't see.
+
+  What this page IS good for: a simple "you're supposed to be here" gate
+  for a demo/presentation — e.g. so classmates browsing the repo don't
+  stumble straight into the app, or so a judge follows an intentional
+  first screen. Session-only (see sessionStorage below): closing the tab
+  or browser requires logging in again next time.
+
+  Accounts: a single built-in demo account always works (shown on the page
+  itself), OR anyone can create their own via register.html — those
+  accounts are stored in this browser's localStorage only (see
+  getRegisteredUsers() below and register.html's own header comment).
+  ============================================================================
+-->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#f2b705">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body {
+    margin: 0;
+    padding: 24px 12px;
+    min-height: 100vh;
+    background: #10151b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+</style>
+</head>
+<body>
+
+<!-- Reuses the .chemscan-root card shell so this page automatically gets
+     the same design tokens, fonts, and dark/light theme support as the
+     main app — see style.css section 1 for what .chemscan-root defines. -->
+<div class="chemscan-root cs-login-wrap" id="csLoginRoot">
+
+  <!-- Same atom glyph as the app icon (img/icon-512.png), drawn inline as
+       SVG instead of an <img> so it can use the CSS color tokens and stay
+       crisp at any size. -->
+  <svg class="cs-login-icon" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="256" cy="256" rx="190" ry="70" fill="none" stroke="#2f9e6e" stroke-width="16" transform="rotate(30 256 256)"/>
+    <ellipse cx="256" cy="256" rx="190" ry="70" fill="none" stroke="#2f9e6e" stroke-width="16" transform="rotate(-30 256 256)"/>
+    <ellipse cx="256" cy="256" rx="190" ry="70" fill="none" stroke="#2f9e6e" stroke-width="16" transform="rotate(90 256 256)"/>
+    <circle cx="256" cy="256" r="54" fill="#f2b705"/>
+  </svg>
+
+  <h1 class="cs-login-title">ChemScan</h1>
+  <p class="cs-login-sub">เข้าสู่ระบบเพื่อเริ่มสแกนเคมีจากภาพถ่าย</p>
+
+  <form id="csLoginForm" autocomplete="off">
+    <div class="cs-login-field">
+      <label class="cs-login-label" for="csLoginUser">ชื่อผู้ใช้</label>
+      <input class="cs-login-input" type="text" id="csLoginUser" name="username" placeholder="username" autocomplete="username">
+    </div>
+    <div class="cs-login-field">
+      <label class="cs-login-label" for="csLoginPass">รหัสผ่าน</label>
+      <input class="cs-login-input" type="password" id="csLoginPass" name="password" placeholder="••••••••" autocomplete="current-password">
+    </div>
+
+    <div class="cs-login-success" id="csLoginSuccess">สมัครสมาชิกสำเร็จ! เข้าสู่ระบบด้วยบัญชีที่เพิ่งสร้างได้เลย</div>
+    <div class="cs-login-error" id="csLoginError">ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง ลองใหม่อีกครั้ง</div>
+
+    <button class="cs-login-btn" type="submit">เข้าสู่ระบบ</button>
+  </form>
+
+  <p class="cs-login-switch">ยังไม่มีบัญชี? <a class="cs-login-link" href="register.html">สมัครสมาชิก</a></p>
+
+  <!-- Deliberately shown in plain text — see the header comment above for
+       why hiding it wouldn't actually make this page secure anyway, and
+       showing it means a teacher/judge testing the deployed link never
+       gets stuck locked out. -->
+  <p class="cs-login-hint">Demo login — ใช้ <b>chemscan</b> / <b>demo2026</b><br>หรือสมัครสมาชิกด้วยบัญชีของตัวเอง</p>
+</div>
+
+<script>
+(function(){
+  // ---- built-in demo credentials ----
+  // Always works out of the box, on top of whatever accounts people create
+  // via register.html — see the header comment at the top of this file.
+  const DEMO_USERNAME = 'chemscan';
+  const DEMO_PASSWORD = 'demo2026';
+
+  // Reads the list of accounts created via register.html. Stored as plain
+  // JSON in localStorage — this is the SAME client-side "database" caveat
+  // as everything else on this page: it lives only in this browser, is
+  // readable by anyone with DevTools, and isn't shared across devices or
+  // visitors. register.html writes to this same key when someone signs up.
+  function getRegisteredUsers(){
+    try {
+      return JSON.parse(localStorage.getItem('chemscan-users') || '[]');
+    } catch(e){
+      return [];
+    }
+  }
+
+  const root = document.getElementById('csLoginRoot');
+  const form = document.getElementById('csLoginForm');
+  const userInput = document.getElementById('csLoginUser');
+  const passInput = document.getElementById('csLoginPass');
+  const errorBox = document.getElementById('csLoginError');
+  const successBox = document.getElementById('csLoginSuccess');
+
+  // Match the main app's saved theme preference (if any) so this page
+  // doesn't flash light when the visitor left the app in dark mode.
+  if (localStorage.getItem('chemscan-theme') === 'dark') root.classList.add('dark');
+
+  // If a previous visit already logged in this session, skip straight to
+  // the app instead of showing the form again.
+  if (sessionStorage.getItem('chemscan-auth') === 'true') {
+    location.replace('index.html');
+  }
+
+  // register.html redirects here with ?registered=1 right after a
+  // successful signup — show a confirmation banner so it's clear the new
+  // account is ready to use, and pre-fill the username field.
+  const params = new URLSearchParams(location.search);
+  if (params.get('registered') === '1') {
+    successBox.classList.add('show');
+    const justRegistered = sessionStorage.getItem('chemscan-just-registered');
+    if (justRegistered) { userInput.value = justRegistered; passInput.focus(); }
+    sessionStorage.removeItem('chemscan-just-registered');
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const user = userInput.value.trim();
+    const pass = passInput.value;
+    // Checks the built-in demo account first, then every account created
+    // via register.html (case-insensitive username match, matching
+    // register.html's own duplicate-username check).
+    const registered = getRegisteredUsers();
+    const ok = (user === DEMO_USERNAME && pass === DEMO_PASSWORD)
+      || registered.some(u => u.username.toLowerCase() === user.toLowerCase() && u.password === pass);
+    if (ok) {
+      // sessionStorage (not localStorage): the gate re-appears next time
+      // the browser/tab is closed and reopened, rather than staying
+      // "logged in" forever on a shared/demo device.
+      sessionStorage.setItem('chemscan-auth', 'true');
+      location.href = 'index.html';
+    } else {
+      successBox.classList.remove('show');
+      errorBox.classList.remove('show');
+      // Re-trigger the shake animation even if the error box was already
+      // showing from a previous failed attempt (removing then re-adding
+      // the class in the next frame restarts a CSS animation).
+      requestAnimationFrame(() => errorBox.classList.add('show'));
+      passInput.value = '';
+      passInput.focus();
+    }
+  });
+})();
+</script>
+</body>
+</html>

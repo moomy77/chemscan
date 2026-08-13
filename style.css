@@ -1,0 +1,610 @@
+/* ============================================================================
+   ChemScan — stylesheet
+   ----------------------------------------------------------------------------
+   Organised top to bottom in the same order things appear in index.html:
+     1. Design tokens (CSS variables) + card shell
+     2. Header text (eyebrow / title / subtitle)
+     3. Object tabs (leaf / pill / ice / salt / sugar)
+     4. Scanner card: viewfinder, illustrations, captured photo, corners,
+        scanline sweep, pins, scan/camera buttons, hint text
+     5. Molecule detail panel (shown after tapping a pin)
+     6. Modal overlay + bond-formation chain (shown after tapping an atom)
+     7. (theme/toolbar tokens live in section 1 and 2 above)
+     8. Quiz (auto-generated multiple-choice questions)
+     9. Login page (login.html — a SEPARATE page, not part of index.html)
+     10. Small-screen responsive tweak at the very end
+   ============================================================================ */
+
+/* Pulls in the 3 custom fonts used everywhere below:
+   Chakra Petch (headings/buttons), IBM Plex Sans Thai (body text),
+   JetBrains Mono (labels, formulas, anything "technical"-looking). */
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap');
+
+
+/* --------------------------------------------------------------------------
+   1. CARD SHELL + DESIGN TOKENS
+   -------------------------------------------------------------------------- */
+
+/* The outer card. All colors used anywhere in this file are defined here as
+   CSS custom properties (--ink, --paper, etc.) so the whole theme can be
+   re-colored by editing just this one block. */
+.chemscan-root {
+  --ink: #10151b;                       /* near-black text/ui color */
+  --paper: #eef2e6;                     /* warm off-white background */
+  --paper-2: #ffffff;                   /* pure white, used for "cards on the card" */
+  --line: rgba(16,21,27,0.12);          /* subtle border color */
+  --amber: #f2b705;                     /* primary accent (scan button, active states) */
+  --teal: #2f9e6e;                      /* secondary accent (eyebrow dot) */
+  --teal-deep: #1f7350;                 /* darker teal for text on light bg */
+  --ink-soft: rgba(16,21,27,0.62);      /* muted body text */
+  --paper-soft: rgba(238,242,230,0.7);  /* muted text on dark backgrounds */
+  font-family: 'IBM Plex Sans Thai', sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 18px;
+  padding: 28px 20px 36px;
+  max-width: 460px;   /* keeps the widget phone-card sized even on wide screens */
+  margin: 0 auto;
+  position: relative;  /* anchors the modal overlay (position:absolute) to this card */
+  box-sizing: border-box;
+}
+/* Universal box-sizing reset scoped to inside the widget only (doesn't leak
+   out and affect the rest of the host page). */
+.chemscan-root * { box-sizing: border-box; }
+
+/* Dark theme — a full re-definition of every token above. Applied by
+   toggling the .dark class on .chemscan-root (see the theme-toggle wiring
+   in script.js). Because every component below only ever references the
+   var(--xxx) tokens and never a hardcoded color, this ONE block is enough
+   to re-skin the entire widget — no other rule in this file needs to know
+   dark mode exists. */
+.chemscan-root.dark {
+  --ink: #eef2e6;
+  --paper: #171c22;
+  --paper-2: #232a32;
+  --line: rgba(238,242,230,0.14);
+  --amber: #f2b705;
+  --teal: #3fbf8a;
+  --teal-deep: #6fe0b3;
+  --ink-soft: rgba(238,242,230,0.62);
+  --paper-soft: rgba(238,242,230,0.5);
+}
+/* Focus outline for keyboard users — visible on every interactive element
+   in the widget (buttons, and the keyboard-focusable atom <g> elements —
+   see the tabindex/role="button" attributes renderMoleculeSVG()/
+   renderGroupSVG() add to each atom). Only shows for :focus-visible (i.e.
+   keyboard/programmatic focus), not for a mouse click, so it doesn't add
+   visual noise for mouse/touch users. */
+.chemscan-root button:focus-visible,
+.chemscan-root .cs-atom:focus-visible {
+  outline: 2.5px solid var(--amber);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+
+/* --------------------------------------------------------------------------
+   2. HEADER TEXT
+   -------------------------------------------------------------------------- */
+
+/* Row holding the eyebrow label on the left and the theme/language toggle
+   buttons on the right. */
+.cs-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.cs-toolbar { display: flex; gap: 6px; flex-shrink: 0; }
+/* Small square icon buttons for theme + language toggling. */
+.cs-iconbtn {
+  border: 1px solid var(--line); background: var(--paper-2); color: var(--ink-soft);
+  width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  font-family: 'JetBrains Mono', monospace; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.cs-iconbtn:hover { background: var(--paper); color: var(--ink); }
+
+/* Small uppercase label above the title ("Demo · เคมีจากภาพถ่าย") with a
+   glowing teal dot in front of it. */
+.cs-eyebrow {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--teal-deep);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* The dot itself, drawn as a ::before pseudo-element with a soft glow ring
+   (box-shadow) around it. */
+.cs-eyebrow::before {
+  content: '';
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 0 3px rgba(47,158,110,0.18);
+}
+/* Main "ChemScan" heading. */
+.cs-title {
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.15;
+  margin: 0 0 4px;
+  letter-spacing: -0.01em;
+}
+/* Explainer sentence under the title. */
+.cs-sub {
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  margin: 0 0 18px;
+  line-height: 1.5;
+}
+
+
+/* --------------------------------------------------------------------------
+   3. OBJECT TABS (🍃 ใบไม้ / 💊 ยาพารา / 🧊 น้ำแข็ง / 🧂 เกลือ / 🍬 น้ำตาล)
+   -------------------------------------------------------------------------- */
+
+/* flex-wrap lets the 5 tabs spill onto a 2nd row on narrow screens instead
+   of squeezing every button unreadably thin. */
+.cs-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.cs-tab {
+  flex: 1 1 28%;  /* ~3 tabs per row before wrapping, with room to grow */
+  border: 1.5px solid rgba(238,242,230,0.22);
+  background: rgba(238,242,230,0.06);
+  color: var(--paper-soft);
+  font-family: 'IBM Plex Sans Thai', sans-serif;
+  font-weight: 500;
+  font-size: 13px;
+  padding: 9px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+/* Highlight style applied by script.js (tab.classList.toggle('active', ...)). */
+.cs-tab.active { background: var(--amber); border-color: var(--amber); color: var(--ink); font-weight: 600; }
+
+
+/* --------------------------------------------------------------------------
+   4. SCANNER CARD — viewfinder, illustrations, corners, scanline, pins,
+      scan/camera buttons, hint text
+   -------------------------------------------------------------------------- */
+
+/* Dark card that holds the "photo" area and the buttons underneath it. */
+.cs-scanner { background: var(--ink); border-radius: 16px; padding: 14px; position: relative; overflow: hidden; }
+
+/* The square "photo" area. aspect-ratio keeps it a perfect square at any
+   width; position:relative lets the corners/scanline/pins/illustrations
+   inside it use position:absolute against THIS box. */
+.cs-viewfinder {
+  position: relative; width: 100%; aspect-ratio: 300 / 300;
+  border-radius: 10px; overflow: hidden;
+  background: linear-gradient(160deg, #20262c 0%, #0f1214 100%);
+}
+
+/* Every placeholder SVG illustration (leaf, pill, ice, salt, sugar) shares
+   this rule; script.js toggles which ONE is display:block via inline style
+   based on which tab is selected. */
+.cs-illust { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* The <img> that shows a REAL captured photo (from the camera button),
+   layered exactly like the illustrations but with object-fit:cover so any
+   photo aspect ratio still fills the square viewfinder without distortion.
+   Hidden by default; .show is toggled on by script.js after a photo is taken. */
+.cs-captured-photo {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; display: none;
+}
+.cs-captured-photo.show { display: block; }
+
+/* The 4 amber corner brackets that make the viewfinder look like a camera
+   scan target. Each corner keeps only 2 of its 4 border sides so together
+   they form open L-shapes at each corner instead of a full rectangle. */
+.cs-corner { position: absolute; width: 22px; height: 22px; border: 2px solid var(--amber); opacity: 0.85; transition: opacity 0.4s ease; }
+.cs-corner.tl { top: 10px; left: 10px; border-right: none; border-bottom: none; border-top-left-radius: 4px; }
+.cs-corner.tr { top: 10px; right: 10px; border-left: none; border-bottom: none; border-top-right-radius: 4px; }
+.cs-corner.bl { bottom: 10px; left: 10px; border-right: none; border-top: none; border-bottom-left-radius: 4px; }
+.cs-corner.br { bottom: 10px; right: 10px; border-left: none; border-top: none; border-bottom-right-radius: 4px; }
+/* Corners dim slightly once scanning is done, to visually recede behind the pins. */
+.chemscan-root.scanned .cs-corner { opacity: 0.35; }
+
+/* The horizontal amber line that sweeps top-to-bottom during the "scanning"
+   animation (JS adds the .scanning class for ~1.4s). */
+.cs-scanline {
+  position: absolute; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--amber) 20%, var(--amber) 80%, transparent);
+  box-shadow: 0 0 10px 1px rgba(242,183,5,0.6);
+  animation: cs-sweep 1.9s ease-in-out infinite; opacity: 0; /* invisible until .scanning is added */
+}
+.chemscan-root.scanning .cs-scanline { opacity: 1; }
+/* The sweep itself: move the line from near the top to near the bottom and
+   back, looping continuously while .scanning is present. */
+@keyframes cs-sweep { 0% { top: 6%; } 50% { top: 92%; } 100% { top: 6%; } }
+
+/* Container that holds the pin buttons (script.js fills this with one
+   button per molecule found for the current object). */
+.cs-pins { position: absolute; inset: 0; }
+.cs-pin {
+  position: absolute; transform: translate(-50%, -100%); /* anchor point = bottom-center of the pin */
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  opacity: 0; pointer-events: none;  /* hidden + unclickable until scanning finishes */
+  transition: opacity 0.45s ease, transform 0.45s ease;
+  cursor: pointer; background: none; border: none; padding: 0;
+}
+/* Once root has .scanned, pins fade in and lift slightly (-108% instead of
+   -100%) for a subtle "pop up" motion. */
+.chemscan-root.scanned .cs-pin { opacity: 1; pointer-events: auto; transform: translate(-50%, -108%); }
+/* The little pill-shaped formula label above each pin's dot. */
+.cs-pin-label {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;
+  color: var(--ink); background: var(--amber); padding: 3px 8px; border-radius: 999px;
+  white-space: nowrap; box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+}
+.cs-pin-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--amber); border: 2px solid var(--ink); }
+.cs-pin:hover .cs-pin-label { background: #ffcc33; }
+/* Applied to whichever pin's molecule is currently shown in the detail panel. */
+.cs-pin.active .cs-pin-label { background: var(--paper-2); }
+
+/* Row holding the "simulate scan" (amber, primary) and "real camera"
+   (outlined, secondary) buttons side by side. */
+.cs-scan-actions { display: flex; gap: 8px; margin-top: 12px; }
+.cs-scanbtn {
+  flex: 1; border: none; border-radius: 10px; padding: 13px;
+  font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 0.02em;
+  background: var(--amber); color: var(--ink); cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+.cs-scanbtn:hover { background: #ffcc33; }
+.cs-scanbtn:active { transform: scale(0.98); } /* tiny "press" feedback */
+.cs-scanbtn:disabled { opacity: 0.6; cursor: default; } /* disabled while scanning / after scanned */
+
+/* Secondary button that opens the real device camera. Visually quieter than
+   the amber scan button since it's the optional/alternate action. */
+.cs-camerabtn {
+  flex: 1; border: 1.5px solid rgba(238,242,230,0.22); border-radius: 10px; padding: 13px;
+  font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 0.02em;
+  background: rgba(238,242,230,0.06); color: var(--paper-soft); cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease, color 0.2s ease;
+}
+.cs-camerabtn:hover { background: rgba(238,242,230,0.14); color: var(--paper-2); }
+.cs-camerabtn:active { transform: scale(0.98); }
+.cs-camerabtn:disabled { opacity: 0.5; cursor: default; }
+
+/* Small status line under the buttons ("แตะปุ่มเพื่อ...", "กำลังวิเคราะห์ภาพ...", etc). */
+.cs-hint {
+  font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--paper-soft);
+  text-align: center; margin-top: 10px; letter-spacing: 0.02em;
+}
+
+/* "🧠 ทำควิซทดสอบความเข้าใจ" button — hidden until scanning finishes (same
+   .scanned class the pins use), so the quiz only becomes available once
+   there's actually something on screen to be quizzed about. */
+.cs-quizbtn {
+  display: none; width: 100%; margin-top: 10px; border: none; border-radius: 10px; padding: 12px;
+  font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 14px; letter-spacing: 0.02em;
+  background: var(--teal); color: #ffffff; cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+.chemscan-root.scanned .cs-quizbtn { display: block; }
+.cs-quizbtn:hover { background: var(--teal-deep); }
+.cs-quizbtn:active { transform: scale(0.98); }
+
+
+/* --------------------------------------------------------------------------
+   5. MOLECULE DETAIL PANEL — appears below the scanner once a pin is tapped
+   -------------------------------------------------------------------------- */
+
+/* Hidden by default (display:none); script.js adds .show to reveal it,
+   which also triggers the cs-rise entrance animation. */
+.cs-detail {
+  margin-top: 16px; background: var(--paper-2); border: 1px solid var(--line);
+  border-radius: 16px; padding: 18px; display: none; animation: cs-rise 0.35s ease;
+}
+.cs-detail.show { display: block; }
+/* Gentle fade + slide-up entrance, reused by several other panels below too. */
+@keyframes cs-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Header row: molecule name on the left, formula (monospace) on the right. */
+.cs-detail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.cs-detail-name { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 19px; }
+.cs-detail-formula { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 15px; color: var(--teal-deep); }
+.cs-detail-desc { font-size: 13px; color: var(--ink-soft); line-height: 1.55; margin: 6px 0 14px; }
+
+/* Wrapper around the molecule's rendered SVG (renderMoleculeSVG() output). */
+.cs-mol-wrap { background: var(--paper); border-radius: 12px; padding: 6px; }
+.cs-mol-wrap svg { width: 100%; height: auto; display: block; }
+/* Every atom <g class="cs-atom"> gets a pointer cursor and a subtle
+   brighten-on-hover effect so it reads as clickable. */
+.cs-atom { cursor: pointer; }
+.cs-atom circle { transition: r 0.15s ease, filter 0.15s ease; }
+.cs-atom:hover circle { filter: brightness(1.15); }
+
+/* "แตะอะตอมสี เพื่อดูรายละเอียดเพิ่มเติม" caption under the structure. */
+.cs-caption {
+  font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--ink-soft);
+  text-align: center; margin-top: 8px; letter-spacing: 0.02em;
+}
+
+/* Row of "● C — คาร์บอน" style legend chips generated by legendFor(). */
+.cs-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.cs-legend-item { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-soft); font-family: 'JetBrains Mono', monospace; }
+.cs-legend-swatch { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid rgba(16,21,27,0.25); }
+
+/* "🔗 คัดลอกลิงก์เฉพาะโมเลกุลนี้" button at the bottom of the detail panel
+   (showMolecule() in script.js). Quiet/outlined by default so it doesn't
+   compete with the pins or the atoms for attention; briefly shows a ✓
+   confirmation label after a successful copy. */
+.cs-sharebtn {
+  margin-top: 14px; width: 100%; border: 1.5px solid var(--line); border-radius: 10px; padding: 10px;
+  background: var(--paper); color: var(--ink-soft); cursor: pointer;
+  font-family: 'IBM Plex Sans Thai', sans-serif; font-weight: 500; font-size: 12.5px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.cs-sharebtn:hover { background: var(--paper-soft); color: var(--ink); }
+
+
+/* --------------------------------------------------------------------------
+   6. MODAL OVERLAY + BOND-FORMATION CHAIN — appears when an atom is tapped
+   -------------------------------------------------------------------------- */
+
+/* Modal — anchored to the whole card (position:absolute inside
+   .chemscan-root, which is position:relative) so tall content always fits
+   within the card instead of escaping to the page. */
+.cs-modal-overlay {
+  position: absolute; inset: 0;
+  background: rgba(16,21,27,0.55);
+  display: none; align-items: flex-end; justify-content: center;
+  border-radius: 18px; z-index: 5;
+}
+.cs-modal-overlay.show { display: flex; animation: cs-fade 0.2s ease; }
+@keyframes cs-fade { from { opacity: 0; } to { opacity: 1; } }
+/* The white modal box itself, bottom-sheet style (rounded top corners only
+   look slightly softer than the bottom, and it slides up from the bottom
+   via cs-modal-up). Scrolls internally if content is taller than 640px. */
+.cs-modal {
+  background: var(--paper-2);
+  border-radius: 16px 16px 14px 14px;
+  padding: 18px 20px 22px;
+  width: 100%; max-width: 460px;
+  max-height: 640px;
+  overflow-y: auto;
+  animation: cs-modal-up 0.28s cubic-bezier(.2,.8,.3,1);
+}
+@keyframes cs-modal-up { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* Top row of the modal: back/spacer on the left, ✕ close button on the right. */
+.cs-modal-icons { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+/* NOTE: .cs-modal-back is legacy — it styled a "‹" back button used by an
+   earlier multi-level click-through modal. The current auto-generated chain
+   (script.js's playChain/showStage) uses its own cs-chain-navbtn buttons
+   instead and never renders #csModalBack, so this rule is currently unused
+   but left here in case a future version reintroduces per-level back nav. */
+.cs-modal-back, .cs-modal-close {
+  border: none; background: var(--paper); width: 30px; height: 30px; border-radius: 50%;
+  cursor: pointer; color: var(--ink-soft); line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.cs-modal-back { font-size: 19px; font-weight: 700; }
+.cs-modal-close { font-size: 14px; }
+.cs-modal-title { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 19px; }
+.cs-modal-tag { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 12.5px; color: var(--ink-soft); margin-top: 2px; }
+
+/* NOTE: .cs-modal-body/.cs-bohr-wrap/.cs-modal-info/.cs-modal-stats/.cs-stat
+   below were the layout for the OLD single-atom-detail modal (Bohr model
+   next to text). The current chain UI reuses bohrSVG() but lays it out
+   inside .cs-chain-stage/.cs-chain-svg-wrap instead — these rules are kept
+   for reference/backward compatibility but aren't emitted by the current
+   playChain()/showStage() code path. */
+.cs-modal-body { display: flex; gap: 16px; align-items: center; margin-top: 12px; }
+.cs-bohr-wrap { flex: 0 0 118px; }
+.cs-bohr-wrap svg { width: 100%; height: auto; }
+.cs-modal-info { flex: 1; }
+.cs-modal-role { font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 8px; }
+.cs-modal-stats { display: flex; gap: 14px; flex-wrap: wrap; }
+.cs-stat { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+.cs-stat b { display: block; font-size: 14px; }
+
+/* One "stage" card of the bond-formation chain (molecule / functional group
+   / atom) — rendered by renderStageFrame() in script.js. */
+.cs-chain-stage {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+  padding: 14px 16px; animation: cs-rise 0.3s ease;
+}
+/* Smaller title + tighter tag spacing than the default .cs-modal-title/tag,
+   since a chain stage is more compact than the old full-size modal header. */
+.cs-chain-stage .cs-modal-title { font-size: 16px; }
+.cs-chain-stage .cs-modal-tag { margin-bottom: 2px; }
+/* Wrapper around each stage's SVG (molecule / group / Bohr model), capped
+   at 190px wide and centered so small diagrams don't stretch too large. */
+.cs-chain-svg-wrap { background: var(--paper-2); border-radius: 10px; padding: 8px; margin-top: 8px; max-width: 190px; margin-left: auto; margin-right: auto; }
+.cs-chain-svg-wrap svg { width: 100%; height: auto; display: block; }
+.cs-chain-stage .cs-modal-role { margin: 8px 0 0; }
+/* The teal highlighted box showing describeBonds()'s auto-generated bond
+   summary ("ในโครงสร้างนี้อะตอมนี้สร้าง..."), only present on atom stages. */
+.cs-chain-bondline {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--teal-deep);
+  background: rgba(47,158,110,0.1); border-radius: 8px; padding: 6px 9px; margin-top: 8px; line-height: 1.5;
+}
+/* NOTE: .cs-chain-arrow/-line/-label were used by an earlier "show all
+   stages stacked with arrows between them" layout. The current version
+   shows ONE stage at a time with the .cs-chain-transit caption instead
+   (see below), so these are currently unused but kept for reference. */
+.cs-chain-arrow { display: flex; flex-direction: column; align-items: center; padding: 4px 0; gap: 1px; }
+.cs-chain-arrow-line { width: 2px; height: 12px; background: var(--line); }
+.cs-chain-arrow-label {
+  font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--teal-deep);
+  font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+}
+/* Small pill label at the top of each stage card ("โมเลกุลเต็ม", "หมู่ฟังก์ชันที่สังกัด", "อะตอมที่เลือก"). */
+.cs-chain-badge {
+  display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 9.5px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft);
+  background: var(--paper-soft); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-bottom: 6px;
+}
+
+/* Row of small dots above the stage, one per stage, showing progress through
+   the chain — script.js toggles .active on whichever dot matches the
+   currently-shown stage. */
+.cs-chain-dots { display: flex; gap: 6px; justify-content: center; margin: 2px 0 14px; }
+.cs-chain-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line); border: none; padding: 0; cursor: pointer; transition: background 0.2s ease, transform 0.2s ease; }
+.cs-chain-dot.active { background: var(--amber); transform: scale(1.35); }
+/* The "▼ กำลังแยกออกเป็นหมู่ฟังก์ชัน…" style caption shown briefly during
+   an autoplay transition between stages (transitLabel() in script.js). */
+.cs-chain-transit {
+  text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--teal-deep);
+  font-weight: 700; min-height: 14px; margin-bottom: 4px;
+}
+/* Container that holds exactly one stage frame at a time (showStage()
+   replaces its innerHTML on every stage change). */
+.cs-chain-viewport { position: relative; }
+/* Entrance animation for a newly-shown stage (fade + slide up + scale in). */
+.cs-chain-frame { animation: cs-chain-in 0.4s ease; }
+@keyframes cs-chain-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+/* Exit animation — script.js adds the .out class right before swapping to
+   the next stage during autoplay, so the outgoing stage fades/slides away
+   instead of disappearing abruptly. */
+.cs-chain-frame.out { animation: cs-chain-out 0.26s ease forwards; }
+@keyframes cs-chain-out { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(-8px) scale(0.97); } }
+/* Row holding the "‹ ย้อนกลับ" / "ถัดไป ›" buttons at the bottom of every stage. */
+.cs-chain-nav { display: flex; gap: 8px; margin-top: 14px; }
+.cs-chain-navbtn {
+  flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 10px;
+  background: var(--paper); color: var(--ink); font-family: 'Chakra Petch', sans-serif; font-weight: 600;
+  font-size: 13px; cursor: pointer; transition: opacity 0.15s ease, background 0.15s ease;
+}
+/* The "next"/"replay" button is visually primary (amber) to draw the eye
+   forward; "prev" stays neutral since it's the secondary action. */
+.cs-chain-navbtn.primary { background: var(--amber); border-color: var(--amber); }
+.cs-chain-navbtn.primary:hover { background: #ffcc33; }
+/* Applied to "‹ ย้อนกลับ" when on the first stage (nothing to go back to). */
+.cs-chain-navbtn:disabled { opacity: 0.35; cursor: default; }
+
+
+/* --------------------------------------------------------------------------
+   8. QUIZ — auto-generated multiple-choice questions (playQuiz() in
+      script.js), rendered inside the same #csAtomModal the bond-formation
+      chain uses.
+   -------------------------------------------------------------------------- */
+
+/* One question OR the final results screen — reuses the same "card" look
+   as .cs-chain-stage for visual consistency between the two modal features. */
+.cs-quiz-stage {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+  padding: 16px; animation: cs-rise 0.3s ease;
+}
+/* "ข้อ 2 / 5 · คะแนน 1" line above the question. */
+.cs-quiz-progress {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;
+  color: var(--ink-soft); margin-bottom: 8px;
+}
+.cs-quiz-prompt { font-size: 14.5px; font-weight: 600; line-height: 1.5; margin: 0 0 14px; }
+
+/* Answer buttons stacked in a single column, one per option. */
+.cs-quiz-options { display: flex; flex-direction: column; gap: 8px; }
+.cs-quiz-opt {
+  text-align: left; border: 1.5px solid var(--line); border-radius: 10px; padding: 11px 14px;
+  background: var(--paper-2); color: var(--ink); font-family: 'IBM Plex Sans Thai', sans-serif;
+  font-size: 13.5px; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+}
+.cs-quiz-opt:hover:not(:disabled) { border-color: var(--teal); }
+.cs-quiz-opt:disabled { cursor: default; }
+/* Applied by playQuiz() after an answer is picked: green for the correct
+   option (always shown, whether or not the user picked it), red for
+   whichever wrong option the user actually clicked. */
+.cs-quiz-opt.correct { background: rgba(47,158,110,0.15); border-color: var(--teal); font-weight: 600; }
+.cs-quiz-opt.wrong { background: rgba(200,60,50,0.12); border-color: #c83c32; }
+
+/* Final results screen: big score number + a short encouraging verdict
+   scaled to the percentage (see renderQuizResult() in script.js). */
+.cs-quiz-score {
+  font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 34px;
+  text-align: center; margin: 4px 0 6px;
+}
+.cs-quiz-verdict { text-align: center; font-size: 13.5px; color: var(--ink-soft); margin: 0 0 16px; }
+
+
+/* --------------------------------------------------------------------------
+   9. LOGIN PAGE (login.html) — a standalone page that reuses the same
+      .chemscan-root design tokens as the main app for a consistent look,
+      but never appears inside index.html itself. See login.html's own
+      header comment for what this gate actually is (and isn't).
+   -------------------------------------------------------------------------- */
+
+.cs-login-wrap { text-align: center; }
+/* Big atom glyph above the form — same visual language as the app icon. */
+.cs-login-icon { width: 64px; height: 64px; margin: 0 auto 14px; display: block; }
+.cs-login-title { font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 24px; margin: 0 0 4px; }
+.cs-login-sub { font-size: 13px; color: var(--ink-soft); margin: 0 0 24px; line-height: 1.5; }
+
+.cs-login-field { text-align: left; margin-bottom: 14px; }
+.cs-login-label {
+  display: block; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.04em;
+}
+.cs-login-input {
+  width: 100%; border: 1.5px solid var(--line); border-radius: 10px; padding: 11px 13px;
+  background: var(--paper-2); color: var(--ink); font-family: 'IBM Plex Sans Thai', sans-serif;
+  font-size: 14px; transition: border-color 0.15s ease;
+}
+.cs-login-input:focus { outline: none; border-color: var(--amber); }
+
+/* Hidden by default; login.html's script shows this with a shake animation
+   when the submitted credentials don't match. */
+.cs-login-error {
+  display: none; background: rgba(200,60,50,0.12); border: 1px solid #c83c32;
+  color: #c83c32; border-radius: 8px; padding: 9px 12px; font-size: 12.5px;
+  margin-bottom: 14px; text-align: left;
+}
+.cs-login-error.show { display: block; animation: cs-shake 0.35s ease; }
+@keyframes cs-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+/* Hidden by default; login.html shows this (no shake, just a fade-in via
+   cs-rise) when arriving straight from a successful register.html signup. */
+.cs-login-success {
+  display: none; background: rgba(47,158,110,0.12); border: 1px solid var(--teal);
+  color: var(--teal-deep); border-radius: 8px; padding: 9px 12px; font-size: 12.5px;
+  margin-bottom: 14px; text-align: left;
+}
+.cs-login-success.show { display: block; animation: cs-rise 0.3s ease; }
+
+.cs-login-btn {
+  width: 100%; border: none; border-radius: 10px; padding: 13px;
+  font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px;
+  background: var(--amber); color: var(--ink); cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+.cs-login-btn:hover { background: #ffcc33; }
+.cs-login-btn:active { transform: scale(0.98); }
+
+/* "มีบัญชีอยู่แล้ว? เข้าสู่ระบบ" / "ยังไม่มีบัญชี? สมัครสมาชิก" — the link
+   swapping login.html and register.html back and forth. */
+.cs-login-switch { margin-top: 16px; font-size: 12.5px; color: var(--ink-soft); }
+.cs-login-link { color: var(--teal-deep); font-weight: 600; text-decoration: none; }
+.cs-login-link:hover { text-decoration: underline; }
+
+/* Small note under the form spelling out that this is a demo gate, not
+   real security — see login.html's header comment for the full reasoning.
+   Deliberately shows the demo credentials so a teacher/judge testing the
+   deployed link isn't stuck. */
+.cs-login-hint {
+  margin-top: 18px; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  color: var(--ink-soft); line-height: 1.6;
+}
+.cs-login-hint b { color: var(--teal-deep); }
+
+
+/* --------------------------------------------------------------------------
+   10. RESPONSIVE — small phone screens
+   -------------------------------------------------------------------------- */
+
+/* Only affects the legacy .cs-modal-body/.cs-bohr-wrap layout (see the NOTE
+   above — currently unused by the live chain UI, kept for when/if that
+   layout is reintroduced): stacks the Bohr model above the text instead of
+   side-by-side once the screen gets tight. */
+@media (max-width: 380px) {
+  .cs-modal-body { flex-direction: column; align-items: stretch; }
+  .cs-bohr-wrap { flex: none; width: 110px; margin: 0 auto; }
+}
